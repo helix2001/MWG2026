@@ -8,10 +8,11 @@ Vector3D.__doc__ = """ Tuple that represents a 3D vector """
 
 # ANSP ID
 ICELAND  = 0
-UK       = 1
-CANADA   = 2
-NEWYORK  = 3
-PORTUGAL = 4
+NORWAY   = 1
+UK       = 2
+PORTUGAL = 3
+NEWYORK  = 4
+CANADA   = 5
 
 # default separation minima, in NM or minutes, depending on the context
 DEFAULT_LONGITUDINAL_SEP_TIME = 15
@@ -19,7 +20,6 @@ DEFAULT_LONGITUDINAL_SEP_NM = 120
 DEFAULT_LONGITUDINAL_SEP_M = DEFAULT_LONGITUDINAL_SEP_NM * 1852
 
 # modifiers for lateral separation, in NM
-
 # requirement v1.0, 3.2
 GENTLE_SLOPE = 5
 SLOP         = 2
@@ -56,14 +56,16 @@ ACTYPE = 'ACTYPE'
 SIC = "SIC"
 SAC = "SAC"
 WTC = "WTC"
-
+CATEGORY = "CATEGORY"
 CTE = 'CTE'
 PROJ_LAT = 'PROJ_LAT'
 PROJ_LON = 'PROJ_LON'
 
+
 LAT = "LAT"
 LONG = "LONG"
 FL = "FL"
+ASSIGNED_FL = "ASSIGNED_FL"
 HEXCODE = "CODE"
 GT = "GT"
 GS = "GS"
@@ -90,11 +92,11 @@ SOUTHBOUND = 3
 
 DIRECTION = ['EASTBOUND','WESTBOUND','NORTHBOUND','SOUTHBOUND']
 
-#OTS
-OTS = 0
-RANDOM = 1
+# OTS
+RANDOM = 0
+OTS = 1
 MIX = 2
-TRACK = ['OTS','RANDOM','MIX']
+TRACK = ['RANDOM','OTS','MIX']
 
 # NO OCCUPANCY CALCULATED
 NO_OCCUP = "-"
@@ -111,14 +113,14 @@ PARALLEL_THRESHOLD = 3.0
 # FOX process v1.0
 # altitude thresholds
 ALT_THRESHOLD = 300.0
-ALT_THRESHOLD_SAME = 400.0
-ALT_THRESHOLD_1000 = 1400.0
+ALT_THRESHOLD_SAME = 600.0
+ALT_THRESHOLD_1000 = 1600.0
 
 # Initial timestamp, seconds from midnight (uh ?)
-REFERENCE_TIMESTAMP = 43200
+# REFERENCE_TIMESTAMP = 43200
 
 # Default time span, seconds (uh ?)
-REFERENCE_SPAN = 3600
+# REFERENCE_SPAN = 3600
 
 
 # FOX process v1.0

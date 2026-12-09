@@ -206,7 +206,7 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
         # pd_i.to_csv(i.callsign+'.csv',sep=';',decimal=',')
         # pd_j.to_csv(j.callsign+'.csv',sep=';',decimal=',')
 
-        track = RANDOM if i.ots == "0" and j.ots == "0" else OTS if i.ots == "1" and i.ots == "1" else MIX
+        ots_track = RANDOM if (i.ots == 0 and j.ots == 0) else OTS if (i.ots == 1 and j.ots == 1) else MIX
 
         # check here if the flights have interpolated data, if not, we cannot calculate the relative speeds and occupancy values, so we can skip the pair
         i_seconds = list(i.interpolated.keys())
@@ -243,8 +243,7 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
                 # calc_values_ij.iterations += 1
 
                 #if second == 1754012351:
-                #       pass
-                
+                #       pass                
                 total_counts += 1
 
                 # get ground speeds, NM/H                    
@@ -321,11 +320,12 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
                         prox_time_lat += 1
                 
 
-                    data.append([second, vertical, lateral, overlap, kinetic_term, term2, Pz_t, 
-                                 CRij_t, py0, term, CRij_lateral_t])
+                    # data.append([second, vertical, lateral, overlap, kinetic_term, term2, Pz_t, 
+                        # CRij_t, py0, term, CRij_lateral_t])
 
-            data = DataFrame(data, columns = ['Second','Vertical','Lateral','Overlap','KineticTerm','Term2','Pz_t','CRij_t','Py0','Term','CRij_lateral'])
-            #data.to_csv('individual.csv',sep=';',decimal=',')
+            
+            # data = DataFrame(data, columns = ['Second','Vertical','Lateral','Overlap','KineticTerm','Term2','Pz_t','CRij_t','Py0','Term','CRij_lateral'])
+            # data.to_csv(str(step)+'_individual.csv',sep=';',decimal=',')
 
             # determine relative directions of the flights
             direction = OPPOSITE if  opposite_counts >= samedir_counts else SAMEDIR
@@ -350,7 +350,7 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
             # print(i.id,' ',j.id, " do not interact !")            
     
     # returns vertical, occupancy, lateral occupancy, timestamp of first proximity, timestamp of last proximity, total overlap time
-    return occupancy, occupancy_vert, occupancy_lat, occupancy_overlap, start, finish,  first_proximate, last_proximate,\
+    return ots_track, occupancy, occupancy_vert, occupancy_lat, occupancy_overlap, start, finish,  first_proximate, last_proximate,\
         CRij_overlap, CRij_vertical, CRij_lateral, Pz, average_speeds, direction, py0, total_pair_time * step, \
             prox_time_lat * step, prox_time_vert * step, prox_time_overlap * step
 

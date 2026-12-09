@@ -15,11 +15,11 @@ import re
 from actype import *
 from statistics import mode
 
-def get_direction(direction:float):
-    bearing = mod(direction, 360)
-    return EASTBOUND if 5.0 <= bearing < 175.0 else \
-           WESTBOUND if 185.0 < bearing <= 355.0 else \
-           NORTHBOUND if (355.0 < bearing or 5.0 > bearing) else \
+def get_direction(heading:float):
+    heading = mod(heading, 360)
+    return EASTBOUND if 3.0 <= heading < 178.0 else \
+           WESTBOUND if 182.0 < heading <= 357.0 else \
+           NORTHBOUND if (357.0 < heading or 3.0 > heading) else \
            SOUTHBOUND
 
 def get_sub_field(field18: str) -> dict:
@@ -215,7 +215,7 @@ class Flight:
         self.ssr: str|None = info[SSR] if SSR in info else None
 
         # is the flight in the OTS
-        self.ots = info[OTS] if OTS in info else '0'
+        self.ots = info[OTS] if OTS in info else 0
 
         # will contain the list of surveillance reports, sorted by time ASC
         self.surveillance = []
@@ -284,10 +284,10 @@ class Flight:
             result = None
         return result
 
-    def elapsed_time_profile(self) -> float:
+    def elapsed_time_interpolated(self) -> float:
         try:
             timestamps = self.interpolated.keys()
-            result = (timestamps[-1]- timestamps[0])
+            result = (timestamps[-1]- timestamps[0]).total_seconds()
         except:
             result = None
         return result
@@ -324,12 +324,12 @@ class Flight:
 
     def py0_with(self, other : Flight) -> float:
         
-        # determine the py0 considering only this flight and other specified flight
-        # considering only the interpolated position reports, and the CTEs calculated from the real position reports
-        # as if these two flights were the only ones in the airspace, and they were flying at the same time,
+        # determine the py0 considering only two flights
+        # uses only the interpolated position reports and the CTEs calculated from the real position reports
+        # as if these two flights were the only ones in the airspace, flying at the same time,
         # with the same speed and direction as in the interpolated position reports
         
-        result = 0.0
+        result = 1.0
 
         # determine simultaneous presence in the airspace        
         i_seconds = list(self.interpolated.keys())
@@ -440,7 +440,8 @@ class Flight:
         Returns:
             list[float]: List containing the CTEs for the real position position reports
         """
-        return list(map(lambda r : r.cte, list(filter(lambda r : r.cte is not None and -0.5<=r.cte<=2.5, self.surveillance)))) if self.surveillance is not None else None
+        # filters CTE if CTE is within the valid range [-0.5, 2.5] only
+        return list(map(lambda r : r.cte, list(filter(lambda r : r.cte is not None and -0.5 <= r.cte <=2.5, self.surveillance)))) if self.surveillance is not None else None
     
     def __str__(self):
         """ Returns a string describing the flight. """
@@ -521,16 +522,26 @@ class Flight:
                 longsep_behind_f2 = 0
 
             # fixed longitudinal separation, to comply with the handbook
-            if traffic_type == OPPOSITE:
-                longsep_ahead_f1 = 15 * p1[4] / 60
-                longsep_behind_f1 = 15 * p1[4] / 60
-                longsep_ahead_f2 = 15 * p2[4] / 60
-                longsep_behind_f2 = 15 * p2[4] / 60
-            else:
-                longsep_ahead_f1 = 15 * p1[4] / 60
-                longsep_behind_f1 = 15 * p1[4] / 60
-                longsep_ahead_f2 = 15 * p2[4] / 60
-                longsep_behind_f2 = 15 * p2[4] / 60
+            # distance_ahead and distance_behind for both flights
+
+            distance_ahead_f1 = 15 * p1[4] / 60
+            distance_ahead_f2 = 15 * p2[4] / 60
+            
+            #if traffic_type == OPPOSITE:
+            #    longsep_ahead_f1 = 15 * p1[4] / 60
+            #    longsep_behind_f1 = longsep_ahead_f1
+            #    longsep_ahead_f2 = 15 * p2[4] / 60
+            #    longsep_behind_f2 = longsep_ahead_f2
+            #else:
+            #longsep_ahead_f1 = 15 * p1[4] / 60
+            #longsep_behind_f1 = longsep_ahead_f1
+            #longsep_ahead_f2 = 15 * p2[4] / 60
+            #longsep_behind_f2 = longsep_ahead_f2
+
+            longsep_ahead_f1 = distance_ahead_f1
+            longsep_behind_f1 = distance_ahead_f1
+            longsep_ahead_f2 = distance_ahead_f2
+            longsep_behind_f2 = distance_ahead_f2
 
             # protected airspace for flight1
             box1 = get_bounding_box_haversine(p=p1, lateral=latsep + 1, dist=longsep_ahead_f1, behind=longsep_behind_f1)
@@ -795,26 +806,15 @@ class Flight:
                     # deturpar a velociade vertical média
 
                     climb_rate = (p2.fl - p1.fl) / delta
-                    
+                    climb_rate_assigned =(p2.assigned_fl - p1.assigned_fl) / delta
+
                     first_second = datetime.timestamp(p1.timestamp_bin) 
                     last_second = datetime.timestamp(p2.timestamp_bin)
 
                     # beware of floating point comparisons
-                    while current_second <= last_second:                        
-                        if first_second == current_second:
-                            lat = p1.lat
-                            lon = p1.long
-                            fl = p1.fl
-                            bearing = bp1p2 #calc1["azi1"]
-                            # result[seconds] = [p1.lat,p1.long, p1.fl, p1.gt, p1.gs]
-                        elif current_second == last_second:
-                            lat = p2.lat
-                            lon = p2.long
-                            fl = p2.fl
-                            #azimuth = calc1["azi2"] # ground track at the end of the segment
-                            bearing = mod(bp2p1+180, 360)
-                            # result[seconds] = [p2.lat,p2.long, p2.fl, p2.gt, p2.gs]
-                        else:
+                    while current_second <= last_second:                      
+                        
+                        if first_second < current_second < last_second:
                             #azimuth = bp1p2 #calc1["azi1"]
                             # calculate elapsed time between the first report and the timestamp we are considering
                             delta2 = current_second - first_second
@@ -834,7 +834,24 @@ class Flight:
                             # bearing = calc2["azi2"]
                             
                             # calculate the expected altitude using the elapsed time and the climb rate                            
-                            fl = round( p1.fl + climb_rate * delta2, 2)                        
+                            fl = round( p1.fl + climb_rate * delta2, 2)  
+                            assigned_fl = round( p1.assigned_fl + climb_rate_assigned * delta2, 2)
+                        
+                        elif first_second == current_second:
+                            lat = p1.lat
+                            lon = p1.long
+                            fl = p1.fl
+                            assigned_fl = float(p1.assigned_fl)
+                            bearing = bp1p2 #calc1["azi1"]
+                            
+                        else:
+                            lat = p2.lat
+                            lon = p2.long
+                            fl = p2.fl
+                            assigned_fl = float(p2.assigned_fl)
+                            #azimuth = calc1["azi2"] # ground track at the end of the segment
+                            bearing = mod(bp2p1+180, 360)
+                            # result[seconds] = [p2.lat,p2.long, p2.fl, p2.gt, p2.gs]
 
                         # calculate the next position in TIME_VECTOR seconds, used for charting
                         # check if this is really necessary
@@ -844,10 +861,9 @@ class Flight:
                         speed_knots = speed * (3600 / 1852)
                         
                         # climb rate in feet per minute
-                        climb_rate_fpm = climb_rate * (100 * 60) 
-
+                        climb_rate_fpm = climb_rate * 60
                         # speed in knots, vertical speed in feet per minute
-                        result[current_second] = [lat, lon, fl, bearing, speed_knots, next_lat, next_lon, climb_rate_fpm]
+                        result[current_second] = [lat, lon, fl, bearing, speed_knots, next_lat, next_lon, climb_rate_fpm, assigned_fl]
                         current_second += 1
                 else:
                     # the time difference between the reports is zero, no calculation will
@@ -906,16 +922,15 @@ class Flight:
         Returns tuple with 5 values:
             True if there's a vertical interaction, False otherwise
             True if there's a lateral interaction, False otherwise
-            [OTS|MIX|RND] for OTS traffic, mixed or random traffic
+            
             [SAMEDIR|RECIPROCAL] for traffic direction
             True if both flights overlap
         """
 
         # define default results        
         
-        # initialize vertical pair for 15 min. longitudinal separation
+        # initialize vertical pairs for longitudinal separation
         vertical_pair = False
-        # initialize vertical pair for 120 NM longitudinal separation
         vertical_pair_120 = False
         
         lateral_pair = False
@@ -928,17 +943,22 @@ class Flight:
         lateral_separation = DEFAULT_LATERAL_SEP
 
         # make sure both flights have interpolated reports for the required timestamp
-        # should not be needed, since this function should be called only after checking that both flights have interpolated reports inside RVSM at the required timestamp
+        # should not be needed, since this function should be called only after checking
+        # that both flights have interpolated reports inside RVSM at the required timestamp
         
         if ts in self.interpolated and ts in other.interpolated:
             # position of this flight at the reference timestamp
             p1 = self.interpolated[ts]
             # altitude in feet of flight_i at the reference timestamp
-            alt1: float = p1[2] * 100
+            alt1: float = p1[2]
+            # assigned flight level of flight_i at the reference timestamp
+            assigned_fl1 = p1[-1]
             # position of the other flight at the reference timestamp
             p2 = other.interpolated[ts]
             # altitude in feet of flight_j at the reference timestamp 
-            alt2: float = p2[2] * 100
+            alt2: float = p2[2] 
+            # assigned flight level of flight_j at the reference timestamp
+            assigned_fl2 = p2[-1]
             
             # calculate the relative angle between both flights, and caracterize them according to
             # PANS-ATM/DOC 7030/NAT DOC 008 - Application of separation minima
@@ -948,9 +968,11 @@ class Flight:
             direction = SAMEDIR if angle < 90.0 else OPPOSITE
 
             # to change the threshold for HLA, use HLA_LOW and HLA_HIGH defined in init.py
-            if HLA_LOW <= alt1 <= HLA_HIGH and HLA_LOW <= alt2 <= HLA_HIGH:
+            if (HLA_LOW <= alt1 <= HLA_HIGH) and (HLA_LOW <= alt2 <= HLA_HIGH):
                 # calculate difference between flight levels
-                dfl = round(abs(alt1 - alt2), 0)
+                dfl = abs(alt1 - alt2)
+                # calculate the difference between the assigned flight levels
+                assigned_dfl = abs(assigned_fl1 - assigned_fl2)
 
                 # are the flights inside the allowed vertical range ?
                 if alt_min_dif <= dfl <= alt_max_dif:
@@ -979,7 +1001,9 @@ class Flight:
                     # if dimensions_nm >= distance_p1p2:
                     #   pass
                     
-                    # review the calculation of the overlap distance
+                    # TODO determine an average minimum distance to consider the flights
+                    # as overlapping, based on their dimensions and speed
+
                     overlap_distance = speed / 3600 * step
                     
                     # determine if the flights are overlapping
@@ -1000,7 +1024,8 @@ class Flight:
                     # distance_i = p1[4] * 15 / 60
                     # distance_j = p2[4] * 15 / 60
 
-                    # add code to calculate the longitudinal and lateral distances between two flights, to avoid the boxes.
+                    # TODO add code to calculate the longitudinal and lateral distances between two flights,
+                    # to avoid the boxes.
 
                     # protected airspace for flight1
                     box_i = get_bounding_box_haversine(p = p1, lateral=lateral_separation, time_ahead = longitudinal_separation_time, time_behind = longitudinal_separation_time)
@@ -1012,7 +1037,9 @@ class Flight:
                     
                     # flag to indicate if the flights are separated by 1000', will be used for vertical occupancy
                     # one_fl = True if 900 <= dfl <= alt_max_dif else False
-                    one_fl = True if ALT_THRESHOLD_SAME <= dfl <= ALT_THRESHOLD_1000 else False
+                    
+                    # one_fl = True if ALT_THRESHOLD_SAME <= dfl <= ALT_THRESHOLD_1000 else False
+                    one_fl = True if assigned_dfl == 1000 else False
                     
                     # Determine if proximate vertical pairs
                     # vertical_pair = False
@@ -1030,7 +1057,7 @@ class Flight:
                             # the box definitions account for same or opposite direction
                             vertical_pair = is_fix_inside(lat=p2[0], long=p2[1], fix_list=box_i) or is_fix_inside(lat=p1[0], long=p1[1], fix_list=box_j)
                         
-                        #if vertical_pair:
+                        # if vertical_pair:
                             #print("vertical pair - {} @ {} seconds - {} at {} x {} at {}".format(vertical_pair, t, self.callsign, self.interpolated[t][2], other.callsign, other.interpolated[t][2]))
                         """
                         
@@ -1105,7 +1132,7 @@ class Flight:
             pass    
         
         # calculate cross track distance from P2 to the segment of P1
-        distance_x_p2p1, lat_p2p1, long_p2p1, distance_a_p2p1 =x_track_fix(p1[0], p1[1], p1[5], p1[6], p2[0], p2[1])
+        distance_x_p2p1, lat_p2p1, long_p2p1, distance_a_p2p1 =x_trackfix_haversine(p1[0], p1[1], p1[5], p1[6], p2[0], p2[1])
         distance_x_p2p1 = abs(distance_x_p2p1 / 1852)
 
         # calculate cross track distances from P1 to the segment of P2

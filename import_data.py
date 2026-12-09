@@ -1,3 +1,6 @@
+import math
+from unicodedata import decimal
+
 from module import *
 from report import Report
 from csv import DictReader
@@ -9,6 +12,88 @@ from module.geo import x_track_haversine, mod # x_track_fix, mod
 from mwg import *
 from datetime import datetime as dt
 from dateutil.parser import parse
+from utils import get_command_parameters
+import utils
+
+from inspect import currentframe, getframeinfo
+
+def setup_filenames(f:str):
+    filename, outfile = utils.get_command_parameters()
+    if not filename:
+        filename = f
+    
+    if not outfile:
+        outfile = path.splitext(filename)[0]+'.pairs.csv'
+
+    # determine the center, taking into account the filename
+    f = filename.upper()
+    if ('CANADA' in f):
+        source = CANADA
+    elif ('ICELAND_' in f) or ('REYKJAVIK_' in f):
+        source = ICELAND
+    elif 'PORTUGAL_' in f:
+        source = PORTUGAL
+    elif 'NAVP' in f:
+        source = PORTUGAL
+    elif 'lppo_' in f:
+        source = PORTUGAL
+    elif 'ZNY_' in f:
+        source = NEWYORK
+    elif 'UK_' in f:
+        source = UK
+    elif ('NORWAY' in f):
+        source = NORWAY
+    else:
+        source = None
+
+    return filename, outfile, source
+
+
+def process_flights(flights: dict, start: int = 0, finish: int = 2147483647): 
+
+    """
+    Clusters flightids per timestamp
+    
+    Args:
+         flights : flight list
+         start   : first timestamp to process, UNIX timestamp in seconds, default 0 (1970-01-01 00:00:00)
+         finish  : last timestamp to process, UNIX timestamp in seconds, default 2147483647 (2038-01-19 03:14:07)
+
+    Returns:
+        dictionary with processed data  { timestamp : [list of flight ids with an interpolated report at that timestamp]}
+    """
+
+    print('Getting list of flights at timestamp !')
+    flights_second = {}
+    ## fl = list(flights.values())
+
+    def has_interpolated(f:Flight)-> bool:
+        return f is not None and f.interpolated is not None and len(f.interpolated.keys())>0
+    
+    usable = list(filter(has_interpolated, flights.values()))
+
+    # t1 = fl[0]
+    # times = list(t1.interpolated.keys())
+    # m = min(times)
+
+    # m = list(map(lambda f:list(f.interpolated.keys()), fl))
+    
+    try:
+        start_second  = min(list(map(lambda f: min(list(f.interpolated.keys())), usable)))
+        finish_second = max(list(map(lambda f: min(list(f.interpolated.keys())), usable)))
+    
+    except:
+        start_second = 0
+        finish_second = 0
+
+    print(start_second, finish_second)
+
+    for i in range(start_second, finish_second+1):
+        flights_second[i] = list(map(lambda f:f.id, list(filter(lambda p: i in p.interpolated, usable))))
+        if (finish_second - i) % 1000 == 0:
+            print('\r',i,':',finish_second,'  ',len(flights_second[i]),' voos',end='  ')
+    print('\r',finish_second,':',finish_second,'  ',len(flights_second[finish_second]),' voos \n\nDone !')
+    return flights_second
 
 def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='', report_step = 10, interpolate : bool = True, filter = None, ANSP = None):
     
@@ -97,11 +182,20 @@ def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='
                 if (flight != None and flight.id != flight_id) or (flight == None):
                     flight = flights.get(flight_id)
                     
-                    callsign = line['f170_target_id']  # flight's callsign   
+                    callsign = line['f170_target_id']  # flight's callsign 
+
+                    if callsign == '':
+                        pass
+                    
                     addr = line['f080_target_addr']    # hex addr of the transponder
                     if flight == None:
                         # read flight plan information from the report
-                        ots = line['ots'] # is the flight on OTS ?
+                        # try to read the OTS flag from the report, default to 0 (RANDOM) if not available
+                        try:
+                            ots = int(line['ots']) # is the flight on OTS ?
+                        except:
+                            ots = 0
+
                         equip10a = line['rad_nav_equipment']
                         equip10b = line['ssr_equipment']
                         other_info = line['otherinfo_text']
@@ -142,19 +236,21 @@ def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='
                     # Does this only once per flight
                     if len(flight.profile) == 0:
                         try:
-                            flight_profile_timestamps = list(map(lambda ts:parse(ts),line['fix_timestamps'].split(';')))
-                            flight_profile_lats = line['fix_lats'].split(';')
-                            flight_profile_longs = line['fix_lons'].split(';')        
+                            flight_profile_timestamps = list(map(lambda ts:parse(ts),line['fix_timestamps'].replace(',',';').split(';')))
+                            flight_profile_lats = line['fix_lats'].replace(',',';').split(';')
+                            flight_profile_longs = line['fix_lons'].replace(',',';').split(';')        
 
                             # print(len(flight_profile_timestamps))                 
                         
                             if len(flight_profile_timestamps) == len(flight_profile_lats) == len(flight_profile_longs):
                                 flight.profile = list(map(lambda lat, lon, timestamp : Report({LAT:lat, LONG:lon, TIMESTAMP:timestamp, FL:None}),flight_profile_lats,flight_profile_longs,flight_profile_timestamps))
                         
-                            flight.sort_profile()
+                                # sort the profile by timestamp
+                                flight.sort_profile()
                         
                         except Exception as e:
-                            print(f'\n{callsign} has no fight profile, or flight profile is inconsistent,   ', e)
+                            frameinfo = getframeinfo(currentframe())
+                            print(f'\n{callsign} has no fight profile, or length of flight profile is inconsistent,   ', e, 'at line', frameinfo.lineno)
                        
                     # Add the callsign if it was missed on a previous report, the correlation is established by flight_id
                     if flight.callsign == "" and callsign != "":
@@ -193,10 +289,22 @@ def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='
 
                 f = line['f145_fl']
                 try:
-                    fl = float(f/100) if (ANSP == CANADA or ANSP == PORTUGAL) else float(f)
-                    # TODO add handling for normalizing the reported flight level to the assigned flight level
+                    fl = float(f) if (ANSP == CANADA or ANSP == PORTUGAL) else float(f) * 100
+                    
+                    # per Fox Processing v1.02.docx, paragraph 3.1
+                    # normalize the reported flight level to the nearest 1000 feet
+
+                    assigned_fl = fl/1000
+                    decimal = assigned_fl % 1
+  
+                    if decimal < 0.5:
+                        assigned_fl = math.floor(assigned_fl) * 1000
+                    elif decimal >= 0.5:
+                        assigned_fl = math.ceil(assigned_fl) * 1000
+
                 except:    
                     fl = None
+                    assigned_fl = None
 
                 # get ground track from the report
                 try:
@@ -234,7 +342,7 @@ def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='
                     # check if the report is a duplicate, if so ignores it.
                     if resume not in flight.duplicates:
                         # assume default value None for CTE
-                        cte = None
+                        cte = 0
 
                         # assume default values por projected latitude and longitude
                         # proj_lat = None
@@ -242,11 +350,9 @@ def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='
 
                         # get flight profile
                         profile = flight.profile
-                        
-                        # if we have at least two points
                         if len(profile)>1:
                             # is the current time within the recorded profile time span ?
-                            if timestamp_bin>=profile[0].timestamp_bin and timestamp_bin<=profile[-1].timestamp_bin:
+                            if profile[0].timestamp_bin <= timestamp_bin <= profile[-1].timestamp_bin:
                                 for p in range(0,len(profile)-1):
                                     p1 : Report = profile[p]
                                     p2 : Report = profile[p+1]
@@ -258,16 +364,14 @@ def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='
                                         xtrackdistance, proj_lat, proj_lon, along_distance = x_track_haversine(p1.lat, p1.long, p2.lat, p2.long, lat, lon)
                                         # calculate the slop value in NM
                                         cte = round(xtrackdistance / 1852, ndigits=3)
-                                        break
-                    
+                                        break                    
 
                         # creates the report
                         report = Report({LAT: lat, LONG: lon, FL: fl, TIMESTAMP: timestamp, SECONDS: 0, GT: bearing, GS:ground_speed,
-                                    SIC:sic, SAC:sac, CODE: addr, CTE:cte, PROJ_LAT:None, PROJ_LON:None})
+                                    SIC:sic, SAC:sac, CODE: addr, CTE:cte, PROJ_LAT:None, PROJ_LON:None, ASSIGNED_FL:assigned_fl})
                         # flight.add_surv_rep(line)
                         flight.surveillance.append(report)
-                        flight.set_duplicate(resume)
-                    
+                        flight.set_duplicate(resume)                    
                     else:
                         dupes += 1               
                 
@@ -294,7 +398,7 @@ def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='
                 flight.decimate_surveillance(step = report_step)            
                 flight.interpolate_all()
 
-            print ('\r',flight.callsign, " ",c,"/",max, end='  ')
+            print ('\r',flight.callsign, " ",c," / ",max, end='  ')
 
             # interpolated = list(flight.interpolated.keys())
             # first = dt.fromtimestamp(interpolated[0]).strftime('%Y-%m-%d %H:%M:%S')
@@ -308,58 +412,15 @@ def import_flights(filename_csv: str = '', output_obj:str = "", output_res:str='
 
             c += 1
             
-        print("Completed sorting reports, calculating interpolations and cleaning up duplicate list.\nCreating dict of flights at each second")
-        
-        flights_second = process_flights(flights)
+        print("Completed sorting reports, calculating interpolations and cleaning up duplicate list.")
 
-        print("Done.\nSaving to file ", filename_obj)
-        save_flights(flights = flights, flights_per_second = flights_second, filename=filename_obj)
+        # print("Creating dictionary of flights at each second")
+        # flights_second = process_flights(flights)
+        # removed 2026-12-08, not needed anymore as we are not creating flights per second dictionary
+        # print ('Done.')
+        print("Now saving to file ", filename_obj)
+        # save_flights(flights = flights, flights_per_second = flights_second, filename=filename_obj)
+        save_flights(flights = flights, flights_per_second = None, filename = filename_obj)
         print("Saving to file ", filename_obj," complete.")        
      
-    return flights, flights_second, filename_res
-
-def process_flights(flights: dict, start: int = 0, finish: int = 2147483647): 
-
-    """
-    Clusters flightids per timestamp
-    
-    Args:
-         flights : flight list
-         start   : first timestamp to process, UNIX timestamp in seconds, default 0 (1970-01-01 00:00:00)
-         finish  : last timestamp to process, UNIX timestamp in seconds, default 2147483647 (2038-01-19 03:14:07)
-
-    Returns:
-        dictionary with processed data  { timestamp : [list of flight ids with an interpolated report at that timestamp]}
-    """
-
-    print('Getting list of flights at timestamp !')
-    flights_second = {}
-    ## fl = list(flights.values())
-
-    def has_interpolated(f:Flight)-> bool:
-        return f is not None and f.interpolated is not None and len(f.interpolated.keys())>0
-    
-    usable = list(filter(has_interpolated, flights.values()))
-
-    # t1 = fl[0]
-    # times = list(t1.interpolated.keys())
-    # m = min(times)
-
-    # m = list(map(lambda f:list(f.interpolated.keys()), fl))
-    
-    try:
-        start_second  = min(list(map(lambda f: min(list(f.interpolated.keys())), usable)))
-        finish_second = max(list(map(lambda f: min(list(f.interpolated.keys())), usable)))
-    
-    except:
-        start_second = 0
-        finish_second = 0
-
-    print(start_second, finish_second)
-
-    for i in range(start_second, finish_second+1):
-        flights_second[i] = list(map(lambda f:f.id, list(filter(lambda p: i in p.interpolated, usable))))
-        if (finish_second - i) % 1000 == 0:
-            print('\r',i,':',finish_second,'  ',len(flights_second[i]),' voos',end='  ')
-    print('\r',finish_second,':',finish_second,'  ',len(flights_second[finish_second]),' voos \n\nDone !')
-    return flights_second
+    return flights, None, filename_res

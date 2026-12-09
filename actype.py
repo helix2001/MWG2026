@@ -11,25 +11,28 @@ Tuple representing ircraft dimensions
 wtc - Wake turbulence category
 wingspan - the aircraft's wingspan
 length - the aircraft's length
-height - the aircraft's height"""
+height - the aircraft's height
+obs - any additional observations about the aircraft
+"""
 
-def import_actype(filename:str = '.\\ac_dimensions.csv', delim : str = ';') -> dict:
+def import_actype(filename:str = '.\\ac_dimensions.txt', delim : str = ';') -> dict:
     """ 
     Reads a database of aircraft dimensions.
 
     Args:
-        filename (str, optional): CSV file that contains the database.  Defaults to '.\ac_dimensions.csv'.
-        delim : column delimiter of the CSV file. Defaults to ";"
+        filename (str, optional): text file that contains the database.  Defaults to '.\ac_dimensions.txt'.
+        delim : column delimiter of the text file. Defaults to ";"
 
     Returns:
-        Dictionary where the keys are the strings containing the ICAO 4 char code for the aircraft type and the values are named tuples of type ACType
+        Dictionary where the keys are the strings containing the ICAO 4 char code for the aircraft type and
+        the values are named tuples of type ACType
     """
     # initialize the dictionary
     aircraft_dict = {}
     
     # read from the file
     try:
-        reader = csv.DictReader(open(filename), delimiter=';')
+        reader = csv.DictReader(open(filename), delimiter=delim)
     except:
         # if there's any problem reading the file, returns an empty dictionary
         return aircraft_dict
@@ -72,3 +75,5 @@ def get_actype(atype:str) -> ACType:
     return aircraft_types[atype] if atype in aircraft_types else aircraft_types['ALL']
     
 aircraft_types = import_actype()
+
+# print(aircraft_types)

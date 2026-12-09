@@ -123,6 +123,11 @@ class Report:
         # reads the value of the SIC from the position report
         self.sic = info[SIC] if info and SIC in info else None
 
+        try:
+            self.assigned_fl = info[ASSIGNED_FL] if info and ASSIGNED_FL in info else None
+        except:
+            self.assigned_fl = None
+
     def interpolate_with(self, r):
         """ Calculates the interpolation with a 2nd report, at the exact second after the first report
         Assumes that the reports are very close.

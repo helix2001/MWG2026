@@ -58,10 +58,17 @@ def mod(y: float, x: float) -> float:
 # already optimized
 
 def heading_diff(h1:float, h2:float)->float:
-    h1 = radians(h1)
-    h2 = radians(h2)
+    try:
+        h1 = radians(h1)
+        h2 = radians(h2)
+        # value = acos(cos (hd1) * cos(hd2) + sin(hd1) * sin(hd2))        
+        result = round(degrees(acos(cos (h1) * cos(h2) + sin(h1) * sin(h2))), 3)
+    except Exception as e:
+        # print("Error in heading_diff:", e)
+        # print("h1:", h1, "h2:", h2)
+        result = 0.0
 
-    return round(degrees(acos(( cos (h1) * cos(h2) +sin(h1) * sin(h2)) )), 3)
+    return result
 
 # calculates the mean earth radius for a given latitude based on the WGS84 ellipsoid model
 
@@ -509,3 +516,8 @@ def get_bounding_box_haversine(p : list, lateral : int = 100, time_ahead : int =
 if __name__ == "__main__":
     # test the functions
     pass
+
+    h1 = 82.62791417700522  
+    h2 = 82.62791417700522
+
+    print(heading_diff(h1, h2))
