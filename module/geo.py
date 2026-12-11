@@ -364,7 +364,7 @@ def point_on_gc(lat1:float,long1:float,lat2:float,long2:float, latx:float, longx
     
     return result
 
-def x_track_haversine(lat_1 :float, long_1 : float ,lat_2 : float, long_2:float, lat_x : float,long_x :float, convert:bool = False) -> tuple[float,float, float, float]:
+def x_track_haversine(lat_1 :float, long_1 : float ,lat_2 : float, long_2:float, lat_x : float,long_x :float, convert : bool = False) -> tuple[float,float, float, float]:
     """ 
     Calculates the perpendicular distance from px->(latx,longx) to the great circle
     defined by P1 -> (lat1,long1) to P2 -> (lat2, long2) and the projected fix on the GC
@@ -390,8 +390,7 @@ def x_track_haversine(lat_1 :float, long_1 : float ,lat_2 : float, long_2:float,
         if abs(lat_1-lat_2)<= EPS and abs(long_1-long_2)<= EPS:
             result = d1x * MEAN_RADIUS, lat_1, long_1, 0.0
         else:
-            b1x = atan2(sin(lonx - lon1) * cos(latx), cos(lat1) * sin(latx) - sin(lat1) * cos(latx) * cos(lonx - lon1))
-        
+            b1x = atan2(sin(lonx - lon1) * cos(latx), cos(lat1) * sin(latx) - sin(lat1) * cos(latx) * cos(lonx - lon1))        
             b12 = atan2(sin(lon2 - lon1) * cos(lat2), cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(lon2 - lon1))
             b21 = mod(atan2(sin(lon1 - lon2) * cos(lat1), cos(lat2) * sin(lat1) - sin(lat2) * cos(lat1) * cos(lon1 - lon2)),2*pi)
 

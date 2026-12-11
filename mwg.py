@@ -153,7 +153,7 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
     last_proximate = -1
 
     # First and last second that BOTH flights have interpolated data, which is not necessarily the same as
-    # the first and last second of the flight time, since we might not have data for the whole flight time   
+    # the first and last second of the flight time, since we might not have surveillance data for the whole flight
     
     start = 0
     finish = 0
@@ -184,14 +184,15 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
     total_counts = 0
 
     # global direction between the flights, to be determined at the end of the method, based on the relative direction at every second, for analysis purposes
-    direction = ''
+    direction = None
     
     # default value for py0, in case the calculation fails, to avoid errors in the risk calculation
     py0 = 0.0
     
     # calc_values = DataFrame(columns = ['Second','Vertical','Lateral','Overlap','Pzt','CRij_t','Py0','KineticTerm','Sx','Sy','Direction','CRij_lateral'])
     if i and j:
-        # implement a check to see if the flight are in the same altitude range,
+        
+        # TODO: implement a check to see if the flight are in the same altitude range,
         # if not, we can skip the pair, since they cannot interact
         # the check currently is implemented in the calling method,
         # but it can be implemented here as well, to be more efficient,
@@ -201,8 +202,8 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
         # pd_i = pd.DataFrame(i.interpolated.values(), columns = ['Second','Latitude','Longitude','GroundTrack','GroundSpeed','Altitude','VerticalRate','CTE'])
         # pd_j = pd.DataFrame(j.interpolated.values(), columns = ['Second','Latitude','Longitude','GroundTrack','GroundSpeed','Altitude','VerticalRate','CTE'])
 
-        # uncommment to get the interpolated data for each flight as a CSV file
-        
+        # uncommment the two lines below to get the
+        # interpolated data for each flight as a CSV file
         # pd_i.to_csv(i.callsign+'.csv',sep=';',decimal=',')
         # pd_j.to_csv(j.callsign+'.csv',sep=';',decimal=',')
 
@@ -217,7 +218,6 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
         # make sure we have at least step seconds of data for both flights,
         # otherwise we cannot calculate the occupancy values, since they are based on the proximate time,
         # which is calculated at every step second
-
         if len(seconds) >= step:
             
             start = seconds[0]
@@ -240,7 +240,7 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
             #  takes a report at every step second.
             for second in range(start, finish + 1, step):
                 # calculate the number of times the iteration is called
-                # calc_values_ij.iterations += 1
+                calc_values_ij.iterations += 1
 
                 #if second == 1754012351:
                 #       pass                
@@ -269,7 +269,7 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
                 # append relative speeds to the total relative speeds array for the  pair of flights
                 relative_speeds.append([relative_speeds_pair.x, relative_speeds_pair.y, relative_speeds_pair.z])
                         
-                vertical, lateral, direction, overlap, Sx, Sy  = i.check_proximity_t(other = j, ts = second, alt_min_dif = alt_min, alt_max_dif = alt_max, speed = relative_ground_speed, step=step)
+                vertical, lateral, direction, overlap, Sx, Sy, tt  = i.check_proximity_t(other = j, ts = second, alt_min_dif = alt_min, alt_max_dif = alt_max, speed = relative_ground_speed, step = step)
 
                 if direction == OPPOSITE:
                     opposite_counts +=1
@@ -320,8 +320,7 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
                         prox_time_lat += 1
                 
 
-                    # data.append([second, vertical, lateral, overlap, kinetic_term, term2, Pz_t, 
-                        # CRij_t, py0, term, CRij_lateral_t])
+                    # data.append([second, vertical, lateral, overlap, kinetic_term, term2, Pz_t, CRij_t, py0, term, CRij_lateral_t])
 
             
             # data = DataFrame(data, columns = ['Second','Vertical','Lateral','Overlap','KineticTerm','Term2','Pz_t','CRij_t','Py0','Term','CRij_lateral'])
@@ -355,10 +354,8 @@ def calc_values_ij(i:Flight, j : Flight, step : int = 1, alt_min = 0, alt_max = 
             prox_time_lat * step, prox_time_vert * step, prox_time_overlap * step
 
 
-def calc_CR(py0 : float = 0.0, dimensions : Vector3D = (0,0,0), speeds : Vector3D = (0,0,0), Sx : float = 120.0, occupancy : float = 0.0) -> float:
-    
-    result = Pz1000 * py0 * (dimensions.x/Sx) * occupancy *((speeds.x/2*dimensions.x)+(speeds.y/2*dimensions.y)+(speeds.z/2*dimensions.z))
-    
+def calc_CR(py0 : float = 0.0, dimensions : Vector3D = (0,0,0), speeds : Vector3D = (0,0,0), Sx : float = 120.0, occupancy : float = 0.0) -> float:    
+    result = Pz1000 * py0 * (dimensions.x/Sx) * occupancy *((speeds.x/2*dimensions.x)+(speeds.y/2*dimensions.y)+(speeds.z/2*dimensions.z))    
     return result
 
 

@@ -63,12 +63,12 @@ FILENAME = DRIVE+'\\'+ SAMPLE_FILENAME
 # change this to the appropriate filename for processing
 # This particular file contains only 2 parallel flights, for testing purposes
 
-FILENAME = 'c:\\Data\\NAVCANADA\\filtered.csv'
+# FILENAME = 'c:\\Data\\NAVCANADA\\filtered.csv'
 # FILENAME = 'NAVP_sample.csv'
 # FILENAME = 'navcanada.csv'
-# FILENAME = './data/NAVP_2025-08-01.csv'
-# FILENAME = "c:/Data/AVIANS/Reykjavik_20260801.csv"
-FILENAME = "./NAVP_LATERAL.csv"
+# FILENAME = './NAVP_20250801.csv'
+FILENAME = "c:/Data/AVIANS/Reykjavik_20260801.csv"
+# FILENAME = "./NAVP_LATERAL.csv"
 
 # filter contains a list of flight ids to process
 # filter = [1790943,1790923,1790983,1790982, 1790996] 
@@ -170,7 +170,6 @@ if __name__ == '__main__':
             mean_dimensions = asarray(dimensions).mean(axis=0)
         else:
             raise ValueError("No list of dimensions available")
-
             
     except Exception as e:
         print(f"Error calculating mean dimensions: {e}.")
@@ -240,11 +239,11 @@ if __name__ == '__main__':
     # Plot the routes of all usable flights using Lambert Conformal Conic projection
 
     #   Flag to control whether to draw the map or not
-    DRAW_MAP = True
+    DRAW_MAP = False
     
     if DRAW_MAP:
         fig = plt.figure(figsize=(16, 12))
-        proj = ccrs.LambertConformal(central_longitude=-25, standard_parallels=(40, 70))
+        proj = ccrs.LambertConformal(central_longitude=-27, standard_parallels=(40, 70))
         
         # prepare the axes with the specified projection
         # and the map legends
@@ -254,12 +253,11 @@ if __name__ == '__main__':
         ax.gridlines(draw_labels=True, zorder=0)
         plt.tight_layout(rect=(0, 0, 0.78, 1))
 
-
         # plot the fir boundaries on the map
         plot_firs(ax)
         
         # Extended extent to show all FIRs: western Atlantic to Northern Europe
-        ax.set_extent([-45, -10, 47, 15], crs=ccrs.PlateCarree())
+        ax.set_extent([-45, -12, 47, 15], crs=ccrs.PlateCarree())
         for flight in flights:
             if flight.interpolated and len(flight.interpolated) > 1:
                 lats = [v[0] for v in flight.interpolated.values()]
@@ -343,7 +341,7 @@ if __name__ == '__main__':
 
                     sumCR_overlap  += CRij_overlap
                     sumCR_vertical += py0 * CRij_vertical
-                    sumCR_lateral  += CRij_lateral * 2 * TIME_STEP
+                    sumCR_lateral  += CRij_lateral
 
                 else:
                     # print('No interaction:',ave_rel_speed)
@@ -379,7 +377,7 @@ if __name__ == '__main__':
     # check if the multiplication by TIME_STEP is correct
     total_CR_overlap = (2 * TIME_STEP * sumCR_overlap) / total_flight_time
     total_CR_vertical = (2 * TIME_STEP * sumCR_vertical) / total_flight_time
-    total_CR_lateral = (sumCR_lateral) / total_flight_time
+    total_CR_lateral = (2 * TIME_STEP * sumCR_lateral) / total_flight_time
 
     results.append(['CR Overlap', total_CR_overlap])
     results.append(['CR Vertical', total_CR_vertical])
@@ -395,7 +393,9 @@ if __name__ == '__main__':
 
     results = pd.DataFrame(results).rename({0:'Item',1:'Value'}, axis='columns')
     results.to_csv(results_filename,sep=',', decimal='.' , index=False)
-    print(results)
+    print('\n', results)
+    print('Iterations:', calc_values_ij.iterations)
+    print('Processing complete !')
 
     
 if REDIRECT_TO_FILE:

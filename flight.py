@@ -5,6 +5,7 @@ from numpy import histogram, arange, ceil, sum, linspace, squeeze, array
 # from scipy import stats as sps
 from statsmodels.distributions.empirical_distribution import ECDF
 from module import *
+from module.geo_wgs84 import x_track_fix
 from report import Report, get_timestamp_bin
 from typing import Tuple
 from module.geo import *
@@ -455,7 +456,7 @@ class Flight:
                 exit : Report = self.profile[-1]
                 elapsed_profile = round((exit.timestamp_bin - entry.timestamp_bin).total_seconds()/3600,2)
             
-            result = [self.id, self.callsign, round(self.elapsed_time_surveillance()/3600, 2), elapsed_profile, self.actype, self.wtc, self.pbcs, self.code,
+            result = [self.id, self.callsign, round(self.elapsed_time_surveillance/3600, 2), elapsed_profile, self.actype, self.wtc, self.pbcs, self.code,
                       self.ots, len(self.profile), len (self.surveillance), len(self.interpolated),self.min_fl, self.max_fl, entry.lat, entry.long, entry.timestamp_bin,
                       exit.lat, exit.long, exit.timestamp_bin, self.surveillance[0].timestamp_bin, self.surveillance[-1].timestamp_bin]
         except Exception as error:
@@ -910,33 +911,35 @@ class Flight:
         return True
 
     def check_proximity_t(self, other: Flight, ts: int, alt_min_dif : int = 0, alt_max_dif = ALT_THRESHOLD_1000, step : int = 1, speed :float = 1 ) -> Tuple[bool, bool, str, str, bool, float, float]:
-        
         """
-        Check if a flight interacts (is proximate) with another
+        Check if a flight is proximate with another
         Args:
             other: the flight to check against
             t : timestamp to use as reference
             alt_min_dif : smallest altitute threshold to consider
             alt_max_dif : biggest altitute threshold to consider
         
-        Returns tuple with 5 values:
-            True if there's a vertical interaction, False otherwise
-            True if there's a lateral interaction, False otherwise
+        Returns tuple with 7 values:
+            True if there's a vertical interaction, False otherwise,
+            True if there's a lateral interaction, False otherwise,
             
-            [SAMEDIR|RECIPROCAL] for traffic direction
-            True if both flights overlap
+            [SAMEDIR|OPPOSITE] for traffic direction,
+            True if both flights overlap,
+            Longitudinal separation in NM,
+            Lateral separation in NM,
+            True if there's a target to target proximity, False otherwise
+
         """
 
         # define default results        
         
         # initialize vertical pairs for longitudinal separation
         vertical_pair = False
-        vertical_pair_120 = False
-        
         lateral_pair = False
-        overlap = False        
+        tt_pair = False
+        overlap_pair = False        
         direction = None        
-        
+                
         longitudinal_separation_nm = DEFAULT_LONGITUDINAL_SEP_NM
         longitudinal_separation_time = DEFAULT_LONGITUDINAL_SEP_TIME
         
@@ -967,7 +970,7 @@ class Flight:
             #TODO apply here the new direction classification based on the updated traffic types
             direction = SAMEDIR if angle < 90.0 else OPPOSITE
 
-            # to change the threshold for HLA, use HLA_LOW and HLA_HIGH defined in init.py
+            # to change the threshold for HLA, use HLA_LOW and HLA_HIGH defined in __init__.py
             if (HLA_LOW <= alt1 <= HLA_HIGH) and (HLA_LOW <= alt2 <= HLA_HIGH):
                 # calculate difference between flight levels
                 dfl = abs(alt1 - alt2)
@@ -984,16 +987,17 @@ class Flight:
                     # overlap_long = longitudinal distance between the pair is less than the sum of the both flight's length
                     
                     # Calculate the track-to-track distance between both flights, in NM,
-                    distance_p1p2 = inverse_haversine(lat1 = p1[0], lon1 = p1[1], lat2 = p2[0], lon2 = p2[1])[0] / 1852
+                    distance_p1p2, bearing_p1p2, bearing_p2p1 = inverse_haversine(lat1 = p1[0], lon1 = p1[1], lat2 = p2[0], lon2 = p2[1])
+                    distance_p1p2 /= 1852
                     
                     # if using geo_wgs84.py
                     # calc1 = Geodesic.WGS84.Inverse(lat1 = p1[0], lon1=p1[1], lat2 = p2[0], lon2 = p2[1])
                     # distance_p1p2 = calc1["s12"] / 1852
 
                     # check if the flights are so far apart that they do not constitute a pair
-                    if (direction == OPPOSITE and distance_p1p2 >= 400) or (distance_p1p2 >= 200):
+                    if (direction == OPPOSITE and distance_p1p2 >= 300) or (distance_p1p2 >= 150):
                         # could be better coded to avoid 2 return instructions
-                        return vertical_pair, lateral_pair, direction, overlap, longitudinal_separation_nm, lateral_separation
+                        return vertical_pair, lateral_pair, direction, overlap_pair, longitudinal_separation_nm, lateral_separation, tt_pair
 
                     # check if the pair is closer than the biggest dimension of the two aircraft
                     # dimensions_nm = max(self.max_dimension, other.max_dimension)/1852
@@ -1008,7 +1012,7 @@ class Flight:
                     
                     # determine if the flights are overlapping
                     if  distance_p1p2 <= overlap_distance:
-                        overlap = True
+                        overlap_pair = True
                     
                     # Get the azimuth12 from f1 to f2 and the reverse azimuth21, from f2 to f1
                     # azimuth12 = mod(calc1["azi1"], 360)
@@ -1025,25 +1029,34 @@ class Flight:
                     # distance_j = p2[4] * 15 / 60
 
                     # TODO add code to calculate the longitudinal and lateral distances between two flights,
-                    # to avoid the boxes.
+                    # to avoid calculating the boxes unnecessarily.
 
+                    # determine the projected points and cross track errors for both flights
+                    # lat2_i, lon2_i, final_bearing_i = direct_haversine(p1[0], p1[1], p1[3], 100000)
+                    CTE_i, latp_i, lonp_i, along_distance_i = x_track_haversine(p1[0], p1[1], p1[5], p1[6], p2[0], p2[1])
+                    CTE_i= abs(CTE_i) / 1852  # convert from meters to nautical miles
+                    along_distance_i = abs(along_distance_i) / 1852  # convert from meters to nautical miles
+
+                    # lat2_j, lon2_j, final_bearing_j = direct_haversine(p2[0], p2[1], p2[3], 100000)
+                    CTE_j, latp_j, lonp_j, along_distance_j = x_track_haversine(p2[0], p2[1], p2[5], p2[6], p1[0], p1[1])
+                    CTE_j= abs(CTE_j) / 1852  # convert from meters to nautical miles
+                    along_distance_j = abs(along_distance_j) / 1852  # convert from meters to nautical miles
+                    
                     # protected airspace for flight1
-                    box_i = get_bounding_box_haversine(p = p1, lateral=lateral_separation, time_ahead = longitudinal_separation_time, time_behind = longitudinal_separation_time)
-                    box_i_120 = get_bounding_box_haversine(p = p1, lateral=lateral_separation, dist = longitudinal_separation_nm, time_ahead = None, time_behind = None)
+                    # box_i = get_bounding_box_haversine(p = p1, lateral=lateral_separation, time_ahead = longitudinal_separation_time, time_behind = longitudinal_separation_time)
+                    # box_i_120 = get_bounding_box_haversine(p = p1, lateral=lateral_separation, dist = longitudinal_separation_nm, time_ahead = None, time_behind = None)
                     
                     # protected airspace for flight2
-                    box_j = get_bounding_box_haversine(p = p2, lateral=lateral_separation, time_ahead = longitudinal_separation_time, time_behind = longitudinal_separation_time)
-                    box_j_120 = get_bounding_box_haversine(p = p2, lateral=lateral_separation, dist = longitudinal_separation_nm, time_ahead = None, time_behind = None)
+                    # box_j = get_bounding_box_haversine(p = p2, lateral=lateral_separation, time_ahead = longitudinal_separation_time, time_behind = longitudinal_separation_time)
+                    # box_j_120 = get_bounding_box_haversine(p = p2, lateral=lateral_separation, dist = longitudinal_separation_nm, time_ahead = None, time_behind = None)
                     
                     # flag to indicate if the flights are separated by 1000', will be used for vertical occupancy
                     # one_fl = True if 900 <= dfl <= alt_max_dif else False
-                    
                     # one_fl = True if ALT_THRESHOLD_SAME <= dfl <= ALT_THRESHOLD_1000 else False
+
                     one_fl = True if assigned_dfl == 1000 else False
                     
                     # Determine if proximate vertical pairs
-                    # vertical_pair = False
-                   
                     if one_fl:
                         """
                         # check for track to track distance,
@@ -1062,33 +1075,37 @@ class Flight:
                         """
                         
                         # Determine if the flights are vertical pairs using the protected airspace boxes
+                        vertical_pair = (CTE_j <= DEFAULT_LATERAL_SEP_MAX and along_distance_j <= longitudinal_separation_nm) or \
+                            (CTE_i <= DEFAULT_LATERAL_SEP_MAX and along_distance_i <= longitudinal_separation_nm)
+                        
                         # for both longitudinal separation criteria (120NM and 15 min.)
-                        vertical_pair = is_fix_inside(lat=p2[0], long=p2[1], fix_list=box_i) or is_fix_inside(lat=p1[0], long=p1[1], fix_list=box_j)
-                        vertical_pair_120 = is_fix_inside(lat=p2[0], long=p2[1], fix_list=box_i_120) or is_fix_inside(lat=p1[0], long=p1[1], fix_list=box_j_120)
-                    
+                        # vertical_pair = is_fix_inside(lat=p2[0], long=p2[1], fix_list=box_i) or is_fix_inside(lat=p1[0], long=p1[1], fix_list=box_j)
+                        # vertical_pair_120 = is_fix_inside(lat=p2[0], long=p2[1], fix_list=box_i_120) or is_fix_inside(lat=p1[0], long=p1[1], fix_list=box_j_120)
+
+                        if vertical_pair:
+                            # print("Vertical pair detected")
+                            pass
+
                     else:
                         # not a vertical pair
                         # print("Not a vertical pair")
                         pass
 
                     # if the flights are at the same altitude, determine lateral and longitudinal proximity (v1.0)
-                    if dfl <= ALT_THRESHOLD_SAME:
-
-                        # TODO determine if the flights are a longitudinal pair,
-                        # using the protected airspace boxes, to avoid calculating the cross track distance for all pairs
-                        # of flights at the same altitude, which is computationally expensive
-
-                        # Sx for longitudinal pairs, to be reviewed, maybe add a margin to the distance condition
-                        # 2*Sx for opposite direction, Sx for same direction,
-                        # to be reviewed, maybe add a margin to the distance condition
-                        
-                        # lateral_pair = False
-                        # determine if it is a parallel pair, using Atul's method
+                    if assigned_dfl == 0:
+                        # TODO: determine if it is a parallel pair, using Atul's method
                         # LATERAL_SEPARATION_HB = 100 # try with 100 NM, to be similar to NAV Canada criteria for lateral pairs, to be reviewed
-
                         # longitudinal_distance = max(p1[4], p2[4]) * 15/60
-                        #box_i_100 = get_bounding_box(p=p1, lateral=LATERAL_SEPARATION_HB, dist = distance_i, behind = distance_i)
-                        lateral_pair = is_fix_inside(lat=p2[0], long=p2[1], fix_list=box_i) or is_fix_inside(lat=p1[0], long=p1[1], fix_list=box_j)
+                        # box_i_100 = get_bounding_box(p=p1, lateral=LATERAL_SEPARATION_HB, dist = distance_i, behind = distance_i)
+                        # lateral_pair = is_fix_inside(lat=p2[0], long=p2[1], fix_list=box_i) or is_fix_inside(lat=p1[0], long=p1[1], fix_list=box_j)
+
+                        lateral_pair = (DEFAULT_LATERAL_SEP - SLOP <= CTE_j <= DEFAULT_LATERAL_SEP + SLOP and along_distance_j <= longitudinal_separation_nm) or \
+                                                    (DEFAULT_LATERAL_SEP - SLOP <= CTE_i <= DEFAULT_LATERAL_SEP + SLOP and along_distance_i <= longitudinal_separation_nm)
+
+                        if lateral_pair: 
+                            # print("Lateral pair detected")
+                            pass
+
 
                 else:
                     # print("MORE THAN 1000 FEET BETWEEN THE FLIGHTS ", self.callsign, " e ", other.callsign)
@@ -1100,11 +1117,10 @@ class Flight:
                 pass
 
         # verify if the pair is considered as overlapping but not a vertical or lateral pair
-        if not vertical_pair and overlap:
+        if not vertical_pair and overlap_pair:
             pass
 
-        return vertical_pair, lateral_pair, direction, overlap, longitudinal_separation_nm, lateral_separation #, longitudinal_separation_time
-
+        return vertical_pair, lateral_pair, direction, overlap_pair, longitudinal_separation_nm, lateral_separation, tt_pair
 
     """ # New method, to be reviewed, to determine if the flights are lateral pairs,
         box_i_27 = get_bounding_box(p=p1, lateral=27, dist = longitudinal_i, behind = longitudinal_i)

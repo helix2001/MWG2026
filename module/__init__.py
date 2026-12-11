@@ -21,6 +21,7 @@ DEFAULT_LONGITUDINAL_SEP_M = DEFAULT_LONGITUDINAL_SEP_NM * 1852
 
 # modifiers for lateral separation, in NM
 # requirement v1.0, 3.2
+
 GENTLE_SLOPE = 5
 SLOP         = 2
 DEFAULT_LATERAL_SEP = 60
@@ -71,7 +72,7 @@ GT = "GT"
 GS = "GS"
 TIMESTAMP = "TIMESTAMP"
 SECONDS = "SECONDS"
-SLOP = "SLOP"
+# SLOP = "SLOP"
 
 # FOX Process v1.0
 # traffic type
